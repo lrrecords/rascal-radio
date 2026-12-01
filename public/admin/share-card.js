@@ -198,12 +198,89 @@ export function artSources(url) {
   return isProxyableArt(url) ? [`${ART_PROXY}?url=${encodeURIComponent(url)}`, url] : direct;
 }
 
-async function loadArt(url) {
-  for (const src of artSources(url)) {
-    const img = await loadImage(src, { cors: true });
-    if (img) return img;
+// ---------------- YouTube thumbnails ----------------
+// YouTube's 4:3 thumbnails (hq/sd) are a 16:9 frame with black bars baked in, and the
+// 1280x720 maxres one (no bars) only exists for some videos. So: try maxres first, then
+// sd/hq with the bars trimmed off by looking at the pixels.
+
+/** The 11-character video id from an i.ytimg.com / img.youtube.com thumbnail URL, else null. */
+export function youTubeThumbId(url) {
+  try {
+    const u = new URL(url);
+    if (!['i.ytimg.com', 'img.youtube.com'].includes(u.hostname.toLowerCase())) return null;
+    const m = /^\/vi(?:_webp)?\/([A-Za-z0-9_-]{11})\//.exec(u.pathname);
+    return m ? m[1] : null;
+  } catch { return null; }
+}
+
+/** Thumbnail URLs to try for a YouTube art_url, best first (the stored URL last, as a fallback). */
+export function youTubeThumbCandidates(url) {
+  const id = youTubeThumbId(url);
+  if (!id) return [url];
+  const sizes = ['maxresdefault', 'sddefault', 'hqdefault'].map((s) => `https://i.ytimg.com/vi/${id}/${s}.jpg`);
+  return [...new Set([...sizes, url])];
+}
+
+/**
+ * Bounding box of the picture inside black letterbox/pillarbox bars, from RGBA pixel data.
+ * A row/column only counts as bar if nearly every pixel in it is near-black (dark artwork
+ * has lighter specks, so it isn't eaten). Never trims more than maxFrac from any side.
+ */
+export function letterboxBox(data, w, h, { threshold = 28, tolerance = 0.02, maxFrac = 0.2 } = {}) {
+  const dark = (i) => data[i] <= threshold && data[i + 1] <= threshold && data[i + 2] <= threshold;
+  const rowIsBar = (y) => {
+    let lit = 0;
+    for (let x = 0; x < w; x++) if (!dark((y * w + x) * 4) && ++lit > w * tolerance) return false;
+    return true;
+  };
+  const colIsBar = (x, y0, y1) => {
+    let lit = 0;
+    for (let y = y0; y < y1; y++) if (!dark((y * w + x) * 4) && ++lit > (y1 - y0) * tolerance) return false;
+    return true;
+  };
+  const maxY = Math.floor(h * maxFrac);
+  const maxX = Math.floor(w * maxFrac);
+  let top = 0; while (top < maxY && rowIsBar(top)) top++;
+  let bottom = h; while (h - bottom < maxY && bottom - 1 > top && rowIsBar(bottom - 1)) bottom--;
+  let left = 0; while (left < maxX && colIsBar(left, top, bottom)) left++;
+  let right = w; while (w - right < maxX && right - 1 > left && colIsBar(right - 1, top, bottom)) right--;
+  return { x: left, y: top, w: right - left, h: bottom - top };
+}
+
+/** Copy of img with black bars cut off (a canvas), or img itself if there are none. */
+function trimLetterbox(img) {
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const cx = c.getContext('2d', { willReadFrequently: true });
+  cx.drawImage(img, 0, 0);
+  const box = letterboxBox(cx.getImageData(0, 0, w, h).data, w, h); // throws if tainted: caller falls back
+  if (box.w === w && box.h === h) return img;
+  const out = document.createElement('canvas');
+  out.width = box.w;
+  out.height = box.h;
+  out.getContext('2d').drawImage(c, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+  return out;
+}
+
+async function loadFirst(urls, minWidth = 0) {
+  for (const u of urls) {
+    for (const src of artSources(u)) {
+      const img = await loadImage(src, { cors: true });
+      if (img && img.naturalWidth >= minWidth) return img;
+    }
   }
   return null;
+}
+
+async function loadArt(url) {
+  if (!youTubeThumbId(url)) return loadFirst(artSources(url).length ? [url] : []);
+  // YouTube answers a missing maxres with a 120x90 placeholder, so skip anything that small.
+  const img = await loadFirst(youTubeThumbCandidates(url), 200);
+  if (!img) return null;
+  try { return trimLetterbox(img); } catch { return img; }
 }
 
 function toBlob(canvas) {
