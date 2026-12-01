@@ -3,7 +3,8 @@
 // drawCard() only draws onto the context it is given (no DOM, no network), so it runs in
 // tests against a stub context. downloadCard() is the browser part: it loads the art and
 // logo, falls back to the no-art layout when the art can't be used, and saves the PNG.
-// System fonts only; nothing external is loaded except the track's own art_url.
+// System fonts only; nothing external is loaded except the track's own art_url (Bandcamp and
+// YouTube art comes via our own /api/admin/art, see lib/art-proxy.js).
 
 export const SIZE = 1080;
 export const SITE = 'rascalradio.lrrecords.com.au';
@@ -172,11 +173,37 @@ function loadImage(src, { cors = false, timeout = 10000 } = {}) {
   });
 }
 
-/** Load art with CORS. If the browser cached a non-CORS copy (the admin list shows it), retry once with a cache-busting param. */
+export const ART_PROXY = '/api/admin/art';
+
+/** True for Bandcamp/YouTube artwork, which /api/admin/art will fetch for us (mirrors lib/art-proxy.js). */
+export function isProxyableArt(url) {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase();
+    return u.protocol === 'https:' && !u.port && !u.username && !u.password && (
+      (/^[a-z0-9-]+\.bcbits\.com$/.test(host) && u.pathname.startsWith('/img/'))
+      || ((host === 'i.ytimg.com' || host === 'img.youtube.com') && u.pathname.startsWith('/vi/')));
+  } catch { return false; }
+}
+
+/**
+ * Where to try loading the art from, in order. Bandcamp/YouTube art goes through our own
+ * /api/admin/art first (same origin, so the canvas stays exportable), then direct with CORS.
+ * Other hosts: direct with CORS, then once more with a cache-busting param in case the
+ * browser cached a non-CORS copy (the admin list shows the same image).
+ */
+export function artSources(url) {
+  if (!url || !/^https?:\/\//i.test(url)) return [];
+  const direct = [url, `${url}${url.includes('?') ? '&' : '?'}rrcard=1`];
+  return isProxyableArt(url) ? [`${ART_PROXY}?url=${encodeURIComponent(url)}`, url] : direct;
+}
+
 async function loadArt(url) {
-  if (!url || !/^https?:\/\//i.test(url)) return null;
-  return (await loadImage(url, { cors: true }))
-    || loadImage(`${url}${url.includes('?') ? '&' : '?'}rrcard=1`, { cors: true });
+  for (const src of artSources(url)) {
+    const img = await loadImage(src, { cors: true });
+    if (img) return img;
+  }
+  return null;
 }
 
 function toBlob(canvas) {
