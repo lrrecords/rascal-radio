@@ -1,6 +1,7 @@
 // /admin — create/edit shows, resolve links, reorder, publish.
 import { api, esc, fmtDur, parseDur, ICONS, toast } from './common.js';
 import { youTubeDuration } from './yt-duration.js';
+import { downloadCard, downloadAllCards } from '/admin/share-card.js';
 
 const $ = (id) => document.getElementById(id);
 const form = $('show-form');
@@ -101,6 +102,7 @@ async function fillYouTubeTimes() {
 function renderOrder() {
   const total = state.order.reduce((a, o) => a + (o.track.duration_s || 0), 0);
   $('total').textContent = state.order.length ? `${state.order.length} tracks · ${fmtDur(total)}` : '';
+  $('cards-all').hidden = !state.order.length;
   $('order').innerHTML = state.order.map((o, i) => {
     const t = o.track;
     return `
@@ -113,7 +115,10 @@ function renderOrder() {
         <input aria-label="Artist" data-f="artist" value="${esc(t.artist || '')}" placeholder="Artist">
         <input aria-label="Duration (m:ss)" data-f="duration_s" value="${esc(fmtDur(t.duration_s))}" placeholder="m:ss">
         <input aria-label="Segment note" class="note" data-note value="${esc(o.segment_note || '')}" placeholder="Segment note (optional), e.g. “Interview with the band”">
-        <a class="src" href="${esc(t.play_url)}" target="_blank" rel="noopener">${ICONS[t.source] || ''}${esc(t.album ? `${t.album} · ` : '')}${esc(t.play_url)}</a>
+        <div class="card-row">
+          <a class="src" href="${esc(t.play_url)}" target="_blank" rel="noopener">${ICONS[t.source] || ''}${esc(t.album ? `${t.album} · ` : '')}${esc(t.play_url)}</a>
+          <button type="button" class="btn btn-sm" data-card title="Download a square “Played on Rascal Radio” image for this track">Share card</button>
+        </div>
       </div>
       <div class="acts">
         <button type="button" class="btn btn-sm" data-move="-1" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>↑</button>
@@ -137,6 +142,40 @@ $('order').addEventListener('click', (e) => {
   } else if (e.target.closest('[data-remove]')) {
     state.order.splice(i, 1);
     renderOrder(); setDirty();
+  } else if (e.target.closest('[data-card]')) {
+    shareCard(e.target.closest('[data-card]'), state.order[i].track);
+  }
+});
+
+// ---------- share cards ("Played on Rascal Radio" PNGs for artists) ----------
+// Uses the show title/date as currently typed in the form, so unsaved edits show up too.
+function cardData(t) {
+  return { artist: t.artist, title: t.title, showTitle: form.title.value, showDate: form.air_date.value, artUrl: t.art_url };
+}
+async function shareCard(btn, track) {
+  btn.disabled = true;
+  try {
+    const { withArt } = await downloadCard(cardData(track));
+    if (track.art_url && !withArt) toast('Card saved without artwork (the image host blocked it)');
+  } catch (err) {
+    toast(`Card failed: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+$('cards-all').addEventListener('click', async () => {
+  const btn = $('cards-all');
+  const label = btn.textContent;
+  btn.disabled = true;
+  try {
+    const base = (form.title.value.trim() || 'Rascal Radio').replace(/[/\\:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+    await downloadAllCards(state.order.map((o) => cardData(o.track)), `${base} - share cards.zip`,
+      (done, n) => { btn.textContent = `Cards ${done}/${n}…`; });
+  } catch (err) {
+    toast(`Cards failed: ${err.message}`);
+  } finally {
+    btn.textContent = label;
+    btn.disabled = false;
   }
 });
 

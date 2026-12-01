@@ -74,7 +74,7 @@ npm run test:api
 npm run seed:test
 ```
 
-- `npm test`: offline parser tests (Bandcamp, YouTube, Indiecrates).
+- `npm test`: offline tests (Bandcamp, YouTube and Indiecrates parsers, share cards).
 - `npm run test:api`: resolves a Bandcamp album URL, a Bandcamp track URL and YouTube URLs live, then runs a show/tracks CRUD round-trip.
 - `npm run seed:test`: creates a published 5-track show at http://127.0.0.1:8788/s/test (4 Bandcamp + 1 YouTube).
 
@@ -154,6 +154,28 @@ Paste this into an EasyFunnels **Custom HTML / Code** element and change `SHOW-S
 For the larger player with the full tracklist, use `?size=full` and `height="480"`. Every show page also has **Share → Copy embed code**, which gives you the exact snippet.
 
 The embed only allows framing from `lrrecords.com.au` and its subdomains (`Content-Security-Policy: frame-ancestors`). The EasyFunnels editor preview may run on another domain and show a "refused to connect" box. The live page on lrrecords.com.au is fine. If EasyFunnels serves the live page from a different domain, add that domain to the list in `functions/embed/[slug].js`.
+
+## Share cards
+
+After a show airs, each track in `/admin`'s running order has a **Share card** button. It downloads a square 1080×1080 PNG the artist can post, named `<artist> - <title> - Rascal Radio.png`:
+
+- top: the logo mark (`/img/logo-mark@2x.png`) + "PLAYED ON RASCAL RADIO"
+- the track's artwork, if it has any, as a square (non-square YouTube thumbnails are centre-cropped)
+- the **artist name** as the hero (bold, up to 3 lines, shrinks to fit; cut with "…" only if it still won't fit), then the track title
+- bottom: show title · air date, and `rascalradio.lrrecords.com.au`
+
+**Download all cards (zip)** (next to the running-order total) saves every card in one `.zip`. The zip is written in the browser by a few lines of plain JS (stored, not compressed: PNGs are already compressed), so there's no new dependency.
+
+The card uses the show title and air date as currently typed in the form, so you don't have to save first. Fonts are the system fonts; nothing is loaded except the logo and the track's own `art_url`. Artwork is loaded with `crossOrigin="anonymous"`. If the image host doesn't allow that, the image fails, or it would taint the canvas, the card is made without artwork and the page says so. It never blocks the download.
+
+The drawing code is `public/admin/share-card.js`: `drawCard(ctx, data, {art, logo})` only draws (no DOM or network, so it's unit tested with a stub context), and `downloadCard(data)` loads the images and saves the file.
+
+### How to verify
+
+1. `npm test` (includes `test/share-card.test.mjs`: filename cleaning, ≤3-line wrapping, no throws with missing art / empty title / 200-character names, zip format).
+2. `npm run dev`, then open http://127.0.0.1:8788/admin and open a show with tracks (e.g. after `npm run seed:test`).
+3. Press **Share card** on a Bandcamp track: a PNG downloads with the artwork. Press it on a track with no artwork: the no-art layout (bigger artist name, centred).
+4. Press **Download all cards (zip)**: one zip with a PNG per track.
 
 ## Data model (phase 1)
 

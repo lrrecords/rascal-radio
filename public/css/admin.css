@@ -26,6 +26,9 @@
 .orow .fields input { min-height: 36px; padding: 6px 8px; font-size: .9rem; }
 .orow .fields .note { grid-column: 1 / -1; }
 .orow .src { grid-column: 1 / -1; font-size: .75rem; color: var(--muted); display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.orow .card-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.orow .card-row .src { flex: 1; min-width: 0; }
+.orow .card-row .btn { flex: none; min-height: 30px; }
 .orow .acts { display: flex; flex-direction: column; gap: 4px; }
 .orow .acts .btn { min-height: 30px; width: 34px; padding: 0; }
 @media (max-width: 600px) { .orow .fields { grid-template-columns: 1fr; } .orow { grid-template-columns: 24px 48px 1fr auto; } .orow .n { display: none; } }
