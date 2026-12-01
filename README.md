@@ -161,7 +161,7 @@ The embed only allows framing from `lrrecords.com.au` and its subdomains (`Conte
 After a show airs, each track in `/admin`'s running order has a **Share card** button. It downloads a square 1080×1080 PNG the artist can post, named `<artist> - <title> - Rascal Radio.png`:
 
 - top: the logo mark (`/img/logo-mark@2x.png`) + "PLAYED ON RASCAL RADIO"
-- the track's artwork, if it has any, as a square (non-square YouTube thumbnails are centre-cropped)
+- the track's artwork, if it has any, as a square. For YouTube tracks the card uses the sharpest thumbnail the video has (1280×720 if YouTube made one, else 640×480), trims off the black bars YouTube bakes into its 4:3 thumbnails, then centre-crops to a square
 - the **artist name** as the hero (bold, up to 3 lines, shrinks to fit; cut with "…" only if it still won't fit), then the track title
 - bottom: show title · air date, and `rascalradio.lrrecords.com.au`
 

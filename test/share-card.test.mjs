@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   drawCard, cardFilename, wrapLines, fitText, formatShowDate, buildZip, crc32, uniqueNames, SIZE,
+  youTubeThumbId, youTubeThumbCandidates, letterboxBox,
 } from '../public/admin/share-card.js';
 
 /** Minimal 2D context: text width = chars × 0.6 × font size. Records fillText calls. */
@@ -168,4 +169,55 @@ test('buildZip writes a valid stored zip', () => {
 
 test('uniqueNames de-duplicates within a zip', () => {
   assert.deepEqual(uniqueNames(['a.png', 'b.png', 'A.png', 'a.png']), ['a.png', 'b.png', 'A (2).png', 'a (3).png']);
+});
+
+// ---------- YouTube thumbnails ----------
+test('youTubeThumbId reads ids from thumbnail URLs only', () => {
+  assert.equal(youTubeThumbId('https://i.ytimg.com/vi/5dBJbXo5GB4/hqdefault.jpg'), '5dBJbXo5GB4');
+  assert.equal(youTubeThumbId('https://img.youtube.com/vi/dQw4w9WgXcQ/0.jpg'), 'dQw4w9WgXcQ');
+  assert.equal(youTubeThumbId('https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/sddefault.webp'), 'dQw4w9WgXcQ');
+  assert.equal(youTubeThumbId('https://f4.bcbits.com/img/a1_10.jpg'), null);
+  assert.equal(youTubeThumbId('https://evil.com/vi/dQw4w9WgXcQ/hq.jpg'), null);
+  assert.equal(youTubeThumbId('nope'), null);
+});
+
+test('YouTube art tries maxres, then sd, then hq, then the stored URL', () => {
+  assert.deepEqual(youTubeThumbCandidates('https://i.ytimg.com/vi/5dBJbXo5GB4/hqdefault.jpg'), [
+    'https://i.ytimg.com/vi/5dBJbXo5GB4/maxresdefault.jpg',
+    'https://i.ytimg.com/vi/5dBJbXo5GB4/sddefault.jpg',
+    'https://i.ytimg.com/vi/5dBJbXo5GB4/hqdefault.jpg',
+  ]);
+  assert.deepEqual(youTubeThumbCandidates('https://f4.bcbits.com/img/a1_10.jpg'), ['https://f4.bcbits.com/img/a1_10.jpg']);
+});
+
+/** RGBA image filled with `fill`, then paint(x, y) → [r,g,b] overrides. */
+function pixels(w, h, paint) {
+  const d = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const [r, g, b] = paint(x, y); const i = (y * w + x) * 4;
+    d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+  }
+  return d;
+}
+
+test('letterboxBox trims black bars from a 4:3 thumbnail of a 16:9 frame', () => {
+  // 480x360 with 45px near-black bars (JPEG noise up to 12) around a mid-grey picture
+  const d = pixels(480, 360, (x, y) => (y < 45 || y >= 315 ? [(x * 7) % 13, 3, 5] : [120, 90, 60]));
+  assert.deepEqual(letterboxBox(d, 480, 360), { x: 0, y: 45, w: 480, h: 270 });
+});
+
+test('letterboxBox trims pillarbox bars (vertical video)', () => {
+  const d = pixels(480, 360, (x) => (x < 100 || x >= 380 ? [0, 0, 0] : [200, 200, 200]));
+  assert.deepEqual(letterboxBox(d, 480, 360, { maxFrac: 0.25 }), { x: 100, y: 0, w: 280, h: 360 });
+});
+
+test('letterboxBox leaves dark artwork with lighter specks alone', () => {
+  const d = pixels(300, 300, (x, y) => ((x * 31 + y * 17) % 20 === 0 ? [90, 80, 70] : [8, 8, 8]));
+  assert.deepEqual(letterboxBox(d, 300, 300), { x: 0, y: 0, w: 300, h: 300 });
+});
+
+test('letterboxBox never trims more than maxFrac per side (all-black image)', () => {
+  const d = pixels(100, 100, () => [0, 0, 0]);
+  const box = letterboxBox(d, 100, 100);
+  assert.ok(box.w >= 60 && box.h >= 60, JSON.stringify(box));
 });
