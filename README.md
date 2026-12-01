@@ -19,6 +19,7 @@ Self-hosted playlist pages for **Rascal Radio** by Little Rascal Records — a r
 | `POST /api/resolve` | `{url}` → `{title, artist, album, duration_s, art_url, source, embed_id, play_url}` |
 | `GET /api/shows`, `GET /api/shows/:slug` | Public read API (published shows only) |
 | `/api/admin/*` | CRUD for shows, tracks, show_tracks + crate import (behind Access) |
+| `GET /api/admin/art?url=` | Same-origin copy of a Bandcamp/YouTube cover image for the share cards (behind Access) |
 
 ```
 public/            static site (Pages output dir)
@@ -166,15 +167,21 @@ After a show airs, each track in `/admin`'s running order has a **Share card** b
 
 **Download all cards (zip)** (next to the running-order total) saves every card in one `.zip`. The zip is written in the browser by a few lines of plain JS (stored, not compressed: PNGs are already compressed), so there's no new dependency.
 
-The card uses the show title and air date as currently typed in the form, so you don't have to save first. Fonts are the system fonts; nothing is loaded except the logo and the track's own `art_url`. Artwork is loaded with `crossOrigin="anonymous"`. If the image host doesn't allow that, the image fails, or it would taint the canvas, the card is made without artwork and the page says so. It never blocks the download.
+The card uses the show title and air date as currently typed in the form, so you don't have to save first. Fonts are the system fonts; nothing is loaded except the logo and the track's own `art_url`. Bandcamp's image server (`f4.bcbits.com`) doesn't send CORS headers, so a browser can't put its covers on a canvas and export it. Bandcamp and YouTube covers are therefore loaded through `GET /api/admin/art?url=…`, which fetches the image on the server and returns it from this site:
+
+- it's under `/api/admin`, so Cloudflare Access protects it like the rest of admin
+- it only fetches `https://<one-label>.bcbits.com/img/…` and `https://i.ytimg.com/vi/…` / `img.youtube.com/vi/…`, so it can't be used as an open proxy
+- it only returns JPEG/PNG/GIF/WebP up to 8 MB, refuses redirects to other hosts, and is cached at the edge for a day (`lib/art-proxy.js`)
+
+If the proxy fails, the card tries the image directly with `crossOrigin="anonymous"`. Art from any other host is loaded directly. If nothing works, or the image would taint the canvas, the card is made without artwork and the page says so. It never blocks the download.
 
 The drawing code is `public/admin/share-card.js`: `drawCard(ctx, data, {art, logo})` only draws (no DOM or network, so it's unit tested with a stub context), and `downloadCard(data)` loads the images and saves the file.
 
 ### How to verify
 
-1. `npm test` (includes `test/share-card.test.mjs`: filename cleaning, ≤3-line wrapping, no throws with missing art / empty title / 200-character names, zip format).
+1. `npm test` (includes `test/art-proxy.test.mjs` for the image proxy's allowlist and checks, and `test/share-card.test.mjs`: filename cleaning, ≤3-line wrapping, no throws with missing art / empty title / 200-character names, zip format).
 2. `npm run dev`, then open http://127.0.0.1:8788/admin and open a show with tracks (e.g. after `npm run seed:test`).
-3. Press **Share card** on a Bandcamp track: a PNG downloads with the artwork. Press it on a track with no artwork: the no-art layout (bigger artist name, centred).
+3. Press **Share card** on a Bandcamp track: a PNG downloads with the cover (loaded through `/api/admin/art`; in DevTools → Network you'll see that request return the image). Press it on a track with no artwork: the no-art layout (bigger artist name, centred).
 4. Press **Download all cards (zip)**: one zip with a PNG per track.
 
 ## Data model (phase 1)
