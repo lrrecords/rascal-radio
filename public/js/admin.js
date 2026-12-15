@@ -1,11 +1,17 @@
 // /admin — create/edit shows, resolve links, reorder, publish.
-import { api, esc, fmtDur, parseDur, ICONS, toast } from './common.js';
+import { api, esc, fmtDur, parseDur, ICONS, SOURCE_LABELS, toast } from './common.js';
 import { youTubeDuration } from './yt-duration.js';
 import { downloadCard, downloadAllCards } from '/admin/share-card.js';
 
 const $ = (id) => document.getElementById(id);
 const form = $('show-form');
 const state = { show: null, order: [], dirty: false };
+
+const SOURCE_ICONS = { bandcamp: ICONS.bandcamp, youtube: ICONS.youtube, soundcloud: ICONS.soundcloud };
+const PLAYABLE_SOURCES = ['bandcamp', 'youtube', 'soundcloud'];
+const LINK_SOURCES = ['bandcamp', 'youtube', 'soundcloud', 'apple_music', 'deezer', 'tidal', 'qobuz', 'audiomack', 'mixcloud', 'beatport', 'other_link'];
+const NO_LINK_SOURCES = ['from_my_drive', 'unreleased', 'physical'];
+const ALL_SOURCES = [...LINK_SOURCES, ...NO_LINK_SOURCES];
 
 // ---------- show list ----------
 async function loadList() {
@@ -105,6 +111,9 @@ function renderOrder() {
   $('cards-all').hidden = !state.order.length;
   $('order').innerHTML = state.order.map((o, i) => {
     const t = o.track;
+    const isLinkSource = LINK_SOURCES.includes(t.source);
+    const sourceLabel = SOURCE_LABELS[t.source] || t.source;
+    const icon = SOURCE_ICONS[t.source] || '';
     return `
     <li class="orow" data-i="${i}">
       <span class="handle" aria-hidden="true" title="Drag to reorder">⠿</span>
@@ -115,8 +124,24 @@ function renderOrder() {
         <input aria-label="Artist" data-f="artist" value="${esc(t.artist || '')}" placeholder="Artist">
         <input aria-label="Duration (m:ss)" data-f="duration_s" value="${esc(fmtDur(t.duration_s))}" placeholder="m:ss">
         <input aria-label="Segment note" class="note" data-note value="${esc(o.segment_note || '')}" placeholder="Segment note (optional), e.g. “Interview with the band”">
+        
+        <div class="track-meta">
+          <select aria-label="Source" data-f="source" data-select-source>
+            ${ALL_SOURCES.map(s => `<option value="${s}" ${s === t.source ? 'selected' : ''}>${SOURCE_LABELS[s] || s}</option>`).join('')}
+          </select>
+          
+          ${isLinkSource ? `
+            <input aria-label="URL" data-f="play_url" value="${esc(t.play_url || '')}" placeholder="https://" type="url" data-url-field>
+          ` : `
+            <input aria-label="Private link (optional)" data-f="private_url" value="${esc(t.private_url || '')}" placeholder="e.g., Google Drive link" type="url" data-private-url-field>
+            <input aria-label="Note (optional)" data-f="source_note" value="${esc(t.source_note || '')}" placeholder="e.g., Test press, Shared by the band" data-source-note-field>
+          `}
+          
+          <input aria-label="Support link (optional)" data-f="support_url" value="${esc(t.support_url || '')}" placeholder="https://" type="url" data-support-url-field>
+        </div>
+        
         <div class="card-row">
-          <a class="src" href="${esc(t.play_url)}" target="_blank" rel="noopener">${ICONS[t.source] || ''}${esc(t.album ? `${t.album} · ` : '')}${esc(t.play_url)}</a>
+          ${t.play_url ? `<a class="src" href="${esc(t.play_url)}" target="_blank" rel="noopener">${icon}${esc(t.album ? `${t.album} · ` : '')}${esc(t.play_url)}</a>` : `<span class="src muted">${icon}${sourceLabel}</span>`}
           <button type="button" class="btn btn-sm" data-card title="Download a square “Played on Rascal Radio” image for this track">Share card</button>
         </div>
       </div>
@@ -191,14 +216,34 @@ $('order').addEventListener('change', async (e) => {
   const f = e.target.dataset.f;
   if (!f) return;
   const o = state.order[Number(e.target.closest('.orow').dataset.i)];
-  const value = f === 'duration_s' ? parseDur(e.target.value) : e.target.value;
+  let value = e.target.value;
+  
+  // Special handling for source changes
+  if (f === 'source') {
+    // When source changes, we might need to clear or populate URL fields
+    // If switching from no-link to link source, clear private fields
+    // If switching to no-link source, clear play_url
+    const newSource = value;
+    const isNewLinkSource = LINK_SOURCES.includes(newSource);
+    if (!isNewLinkSource) {
+      o.track.play_url = '';
+    } else {
+      o.track.private_url = '';
+      o.track.source_note = '';
+    }
+    renderOrder(); // Re-render to show/hide fields
+  } else if (f === 'duration_s') {
+    value = parseDur(e.target.value);
+  }
+  
   try {
     const { track } = await api(`/api/admin/tracks/${o.track.id}`, { method: 'PUT', body: { [f]: value } });
     state.order.forEach((x) => { if (x.track.id === track.id) Object.assign(x.track, track); });
-    if (f === 'duration_s') renderOrder();
+    if (f === 'duration_s' || f === 'source') renderOrder();
     toast('Track saved');
   } catch (err) {
     toast(`Not saved: ${err.message}`);
+    renderOrder(); // Revert UI on error
   }
 });
 

@@ -44,6 +44,7 @@ export function fmtDate(iso) {
 export const ICONS = {
   bandcamp: '<svg class="src-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M0 18.75l7.44-13.5H24l-7.44 13.5z"/></svg>',
   youtube: '<svg class="src-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6z"/></svg>',
+  soundcloud: '<svg class="src-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 13h2v5H2zM5 11h2v7H5zM8 9h2v9H8zM11 10h2v8h-2zM14 7h2v11h-2zM17 10h2v8h-2zM20 11h2v7h-2z"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4.5v15l13-7.5z"/></svg>',
   shuffle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 12v8h16v-8M12 3v13M7 8l5-5 5 5"/></svg>',
@@ -51,6 +52,23 @@ export const ICONS = {
   prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 5v14L9 12zM5 5h2v14H5z"/></svg>',
   radio: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>',
   podcast: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 14v7M7.8 16.5a6 6 0 1 1 8.4 0M5 19.5a10 10 0 1 1 14 0"/></svg>',
+};
+
+export const SOURCE_LABELS = {
+  bandcamp: 'Bandcamp',
+  youtube: 'YouTube',
+  soundcloud: 'SoundCloud',
+  apple_music: 'Apple Music',
+  deezer: 'Deezer',
+  tidal: 'Tidal',
+  qobuz: 'Qobuz',
+  audiomack: 'Audiomack',
+  mixcloud: 'Mixcloud',
+  beatport: 'Beatport',
+  other_link: 'Other link',
+  from_my_drive: 'From Brett\'s drive',
+  unreleased: 'Unreleased',
+  physical: 'Vinyl / CD / cassette',
 };
 
 export function collageHtml(covers, alt = '') {
