@@ -11,9 +11,9 @@
 // ends, so the queue moves on by itself. The queue skips non-playable tracks.
 
 import { esc, fmtDur, ICONS } from './common.js';
+import { findNextPlayable as findNextPlayableTrack, findPrevPlayable as findPrevPlayableTrack } from './queue.js';
 
 const PAUSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
-const PLAYABLE_SOURCES = ['bandcamp', 'youtube', 'soundcloud'];
 
 let ytPromise = null;
 function loadYouTubeApi() {
@@ -35,10 +35,13 @@ function loadSoundCloudApi() {
   if (scPromise) return scPromise;
   scPromise = new Promise((resolve, reject) => {
     if (window.SC && window.SC.Widget) return resolve(window.SC);
-    const prev = window.onSoundCloudIframeAPIReady;
-    window.onSoundCloudIframeAPIReady = () => { if (prev) prev(); resolve(window.SC); };
     const s = document.createElement('script');
     s.src = 'https://w.soundcloud.com/player/api.js';
+    s.onload = () => {
+      // SoundCloud's script sets window.SC after loading
+      if (window.SC && window.SC.Widget) resolve(window.SC);
+      else reject(new Error('SoundCloud Widget not available'));
+    };
     s.onerror = () => { scPromise = null; reject(new Error('SoundCloud player failed to load')); };
     document.head.append(s);
   });
@@ -209,15 +212,17 @@ export class QueuePlayer {
 
   /** Check if a source can be played directly in the player. */
   isPlayable(source) {
-    return PLAYABLE_SOURCES.includes(source);
+    return findNextPlayableTrack([{ source }], 0) >= 0;
   }
 
   /** Find the next playable track starting from index i. Returns the index or -1 if none. */
   findNextPlayable(i) {
-    for (let j = i; j < this.queue.length; j++) {
-      if (this.isPlayable(this.queue[j].source)) return j;
-    }
-    return -1;
+    return findNextPlayableTrack(this.queue, i);
+  }
+
+  /** Find the previous playable track starting from index i. Returns the index or -1 if none. */
+  findPrevPlayable(i) {
+    return findPrevPlayableTrack(this.queue, i);
   }
 
   /** Play/pause the current track; with nothing loaded, start the show at first playable track. */
@@ -280,7 +285,11 @@ export class QueuePlayer {
     const nextPlayable = this.findNextPlayable(this.index + 1);
     if (nextPlayable >= 0) this.playAt(nextPlayable); else this.end();
   }
-  prev() { if (this.index > 0) this.playAt(this.index - 1); }
+
+  prev() {
+    const prevPlayable = this.findPrevPlayable(this.index - 1);
+    if (prevPlayable >= 0) this.playAt(prevPlayable);
+  }
 
   end() {
     this.stopAll();
@@ -330,6 +339,44 @@ export class QueuePlayer {
     if (state === 0) this.next();
   }
 
+  /** SoundCloud FINISH event handler. */
+  onSoundCloudFinish() {
+    const cur = this.current;
+    if (!cur || cur.source !== 'soundcloud' || this.kind !== 'soundcloud') return;
+    this.next();
+  }
+
+  /** SoundCloud ERROR event handler. */
+  onSoundCloudError() {
+    const cur = this.current;
+    if (!cur || cur.source !== 'soundcloud' || this.kind !== 'soundcloud') return;
+    this.setStatus(`Couldn't play — <a href="${esc(cur.play_url)}" target="_blank" rel="noopener">listen on SoundCloud ↗</a>`);
+    const myToken = this.token;
+    setTimeout(() => { if (myToken === this.token) this.next(); }, 2000);
+  }
+
+  /** SoundCloud READY event handler. */
+  onSoundCloudReady() {
+    const cur = this.current;
+    if (!cur || cur.source !== 'soundcloud' || this.kind !== 'soundcloud') return;
+    this.scReady = true;
+    if (this.playing) { try { this.sc.play(); } catch { /* not ready */ } }
+  }
+
+  /** SoundCloud PLAY event handler. */
+  onSoundCloudPlay() {
+    const cur = this.current;
+    if (!cur || cur.source !== 'soundcloud' || this.kind !== 'soundcloud') return;
+    this.setPlaying(true);
+  }
+
+  /** SoundCloud PAUSE event handler. */
+  onSoundCloudPause() {
+    const cur = this.current;
+    if (!cur || cur.source !== 'soundcloud' || this.kind !== 'soundcloud') return;
+    this.setPlaying(false);
+  }
+
   /** SoundCloud widget event handler. */
   onSoundCloudEvent(SC_Widget) {
     return (event) => {
@@ -368,9 +415,12 @@ export class QueuePlayer {
       this.sc = SC.Widget(iframe);
       this.scReady = false;
       
-      this.sc.bind(SC.Widget.Events.FINISH, this.onSoundCloudEvent(SC));
-      this.sc.bind(SC.Widget.Events.ERROR, this.onSoundCloudEvent(SC));
-      this.sc.bind(SC.Widget.Events.READY, this.onSoundCloudEvent(SC));
+      // Bind each event to its own handler (SC callbacks have no event.type)
+      this.sc.bind(SC.Widget.Events.FINISH, () => this.onSoundCloudFinish());
+      this.sc.bind(SC.Widget.Events.ERROR, () => this.onSoundCloudError());
+      this.sc.bind(SC.Widget.Events.READY, () => this.onSoundCloudReady());
+      this.sc.bind(SC.Widget.Events.PLAY, () => this.onSoundCloudPlay());
+      this.sc.bind(SC.Widget.Events.PAUSE, () => this.onSoundCloudPause());
       
       // Try to play if already playing
       if (this.playing) {
