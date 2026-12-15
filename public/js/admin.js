@@ -286,25 +286,125 @@ $('resolve').addEventListener('click', async () => {
   btn.disabled = true;
   const log = $('resolve-log');
   log.innerHTML = '';
-  const failed = [];
-  for (const url of lines) {
+  const keep = [];
+  for (const [idx, url] of lines.entries()) {
     const li = document.createElement('li');
     li.innerHTML = `<span class="wait">…</span><div><div>Resolving</div><div class="u">${esc(url)}</div></div>`;
     log.append(li);
     try {
       const meta = await api('/api/resolve', { method: 'POST', body: { url } });
+      if (meta.partial) {
+        keep.push(url);
+        if (isSoundCloudShortLink(url, meta)) {
+          li.innerHTML = `<span class="err">✕</span><div><div class="err">${esc(meta.message)}</div><div class="u">${esc(url)}</div></div>`;
+          continue;
+        }
+        openManual({ ...meta, url });
+        li.innerHTML = `<span class="wait">✎</span><div><div>Needs a few details — fill in the form below</div><div class="u">${esc(url)}</div></div>`;
+        // One form at a time: the remaining links stay in the box for the next press.
+        keep.push(...lines.slice(idx + 1));
+        break;
+      }
       const { track } = await api('/api/admin/tracks', { method: 'POST', body: meta });
       state.order.push({ track, segment_note: '' });
       renderOrder(); setDirty();
       fillYouTubeTimes();
       li.innerHTML = `${track.art_url ? `<img src="${esc(track.art_url)}" alt="">` : ''}<div><div><span class="ok">✓</span> ${esc(track.title)} — ${esc(track.artist || '')} <span class="muted">${fmtDur(track.duration_s)}</span></div><div class="u">${esc(url)}</div></div>`;
     } catch (err) {
-      failed.push(url);
+      keep.push(url);
       li.innerHTML = `<span class="err">✕</span><div><div class="err">${esc(err.message)}</div><div class="u">${esc(url)}</div></div>`;
     }
   }
-  $('links').value = failed.join('\n');
+  $('links').value = keep.join('\n');
   btn.disabled = false;
+});
+
+// The resolver hands back the short link itself as play_url, but it can't be played or stored.
+function isSoundCloudShortLink(url, meta) {
+  const host = (u) => { try { return new URL(u).hostname.toLowerCase(); } catch { return ''; } };
+  return host(url) === 'on.soundcloud.com' || host(meta.play_url) === 'on.soundcloud.com';
+}
+
+// ---------- add a track by hand ----------
+const mForm = $('manual-form');
+let manualUrl = null; // the pasted link this form came from, so it can be dropped from the textarea on save
+
+mForm.source.innerHTML = Object.entries(SOURCE_LABELS).map(([k, label]) => `<option value="${k}">${esc(label)}</option>`).join('');
+
+function syncManualFields() {
+  const isLink = LINK_SOURCES.includes(mForm.source.value);
+  for (const el of mForm.querySelectorAll('[data-for="link"]')) el.hidden = !isLink;
+  for (const el of mForm.querySelectorAll('[data-for="nolink"]')) el.hidden = isLink;
+}
+mForm.source.addEventListener('change', syncManualFields);
+
+function setManualMessage(el, text) {
+  el.textContent = text || '';
+  el.hidden = !text;
+}
+
+function openManual({ source = 'from_my_drive', play_url, private_url, title, artist, duration_s, art_url, message, url } = {}) {
+  mForm.reset();
+  manualUrl = url || null;
+  mForm.source.value = ALL_SOURCES.includes(source) ? source : 'from_my_drive';
+  mForm.title.value = title || '';
+  mForm.artist.value = artist || '';
+  mForm.duration.value = fmtDur(duration_s);
+  mForm.play_url.value = play_url || '';
+  mForm.private_url.value = private_url || '';
+  mForm.art_url.value = art_url || '';
+  setManualMessage($('manual-msg'), message);
+  setManualMessage($('manual-err'), '');
+  syncManualFields();
+  mForm.hidden = false;
+  mForm.title.focus();
+}
+
+function closeManual() {
+  mForm.reset();
+  manualUrl = null;
+  setManualMessage($('manual-msg'), '');
+  setManualMessage($('manual-err'), '');
+  mForm.hidden = true;
+}
+
+$('manual-open').addEventListener('click', () => openManual());
+$('manual-cancel').addEventListener('click', closeManual);
+
+mForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = mForm;
+  const isLink = LINK_SOURCES.includes(f.source.value);
+  const title = f.title.value.trim();
+  if (!title) { setManualMessage($('manual-err'), 'Title is required'); return f.title.focus(); }
+  const body = {
+    title,
+    artist: f.artist.value.trim(),
+    duration_s: parseDur(f.duration.value),
+    source: f.source.value,
+    support_url: f.support_url.value.trim(),
+    art_url: f.art_url.value.trim(),
+    ...(isLink
+      ? { play_url: f.play_url.value.trim() }
+      : { private_url: f.private_url.value.trim(), source_note: f.source_note.value.trim() }),
+  };
+  const btn = $('manual-save');
+  btn.disabled = true;
+  setManualMessage($('manual-err'), '');
+  try {
+    const { track } = await api('/api/admin/tracks', { method: 'POST', body });
+    state.order.push({ track, segment_note: '' });
+    renderOrder(); setDirty();
+    if (manualUrl) {
+      $('links').value = $('links').value.split(/\s+/).filter((u) => u && u !== manualUrl).join('\n');
+    }
+    closeManual();
+    toast(`Added “${track.title}”`);
+  } catch (err) {
+    setManualMessage($('manual-err'), err.message);
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 // ---------- save / publish / delete ----------
