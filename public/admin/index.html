@@ -46,7 +46,29 @@
           <textarea id="links" rows="4" placeholder="https://artist.bandcamp.com/track/song&#10;https://www.youtube.com/watch?v=…"></textarea>
         </div>
         <button type="button" class="btn" id="resolve">Resolve &amp; add</button>
+        <button type="button" class="btn btn-ghost" id="manual-open">Add track without a link…</button>
         <ul id="resolve-log" class="log"></ul>
+
+        <form id="manual-form" class="manual" autocomplete="off" hidden>
+          <h3 id="manual-heading">Add track manually</h3>
+          <p class="muted small" id="manual-msg" role="status" hidden></p>
+          <div class="grid2">
+            <div class="field"><label for="m-title">Title</label><input id="m-title" name="title" required></div>
+            <div class="field"><label for="m-artist">Artist</label><input id="m-artist" name="artist"></div>
+            <div class="field"><label for="m-dur">Duration (m:ss)</label><input id="m-dur" name="duration" placeholder="m:ss" inputmode="numeric"></div>
+            <div class="field"><label for="m-source">Source</label><select id="m-source" name="source"></select></div>
+            <div class="field" data-for="link"><label for="m-url">URL</label><input id="m-url" name="play_url" type="url" placeholder="https://"></div>
+            <div class="field" data-for="nolink"><label for="m-private">Private link — only you see this</label><input id="m-private" name="private_url" type="url" placeholder="e.g. Google Drive link"></div>
+            <div class="field" data-for="nolink"><label for="m-note">Note</label><input id="m-note" name="source_note" placeholder="e.g. Test press, shared by the band"></div>
+            <div class="field"><label for="m-support">Support link</label><input id="m-support" name="support_url" type="url" placeholder="https://"></div>
+            <div class="field"><label for="m-art">Art URL (optional)</label><input id="m-art" name="art_url" type="url" placeholder="https://"></div>
+          </div>
+          <p class="manual-err small" id="manual-err" role="alert" hidden></p>
+          <div class="btn-row">
+            <button type="submit" class="btn btn-primary" id="manual-save">Save track</button>
+            <button type="button" class="btn btn-ghost" id="manual-cancel">Cancel</button>
+          </div>
+        </form>
       </div>
 
       <div class="panel">

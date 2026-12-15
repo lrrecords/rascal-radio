@@ -1,8 +1,9 @@
 // Offline unit tests for the HTML parsers: node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBandcampHtml, youTubeId, splitYouTubeTitle, isoDurationToSeconds, detectSource, parseYouTubeLength } from '../lib/resolve.js';
+import { parseBandcampHtml, youTubeId, splitYouTubeTitle, isoDurationToSeconds, detectSource, parseYouTubeLength, isSpotify } from '../lib/resolve.js';
 import { parseCrate } from '../lib/crate.js';
+import { isPlayable, requiresUrl, getSourceLabel } from '../lib/sources.js';
 
 const albumHtml = `
 <meta property="og:title" content="Onto The Afterlife, by Robot God">
@@ -49,11 +50,93 @@ test('YouTube ids and titles', () => {
   assert.deepEqual(splitYouTubeTitle('Forever Witch', 'Twin Serpents - Topic'), { artist: 'Twin Serpents', title: 'Forever Witch' });
 });
 
-test('source detection', () => {
+test('source detection - all platforms', () => {
+  // Link sources
   assert.equal(detectSource('https://a.bandcamp.com/track/x').source, 'bandcamp');
   assert.equal(detectSource('https://music.youtube.com/watch?v=5dBJbXo5GB4').source, 'youtube');
-  assert.throws(() => detectSource('https://evil.example/bandcamp.com'));
-  assert.throws(() => detectSource('https://bandcamp.com.evil.example/x'));
+  assert.equal(detectSource('https://youtu.be/abc').source, 'youtube');
+  assert.equal(detectSource('https://soundcloud.com/artist/track').source, 'soundcloud');
+  assert.equal(detectSource('https://www.soundcloud.com/artist/track').source, 'soundcloud');
+  assert.equal(detectSource('https://music.apple.com/us/album/123').source, 'apple_music');
+  assert.equal(detectSource('https://itunes.apple.com/us/album/123').source, 'apple_music');
+  assert.equal(detectSource('https://deezer.com/track/123').source, 'deezer');
+  assert.equal(detectSource('https://link.deezer.com/track/123').source, 'deezer');
+  assert.equal(detectSource('https://deezer.page.link/abc').source, 'deezer');
+  assert.equal(detectSource('https://tidal.com/track/123').source, 'tidal');
+  assert.equal(detectSource('https://listen.tidal.com/track/123').source, 'tidal');
+  assert.equal(detectSource('https://qobuz.com/track/123').source, 'qobuz');
+  assert.equal(detectSource('https://open.qobuz.com/track/123').source, 'qobuz');
+  assert.equal(detectSource('https://audiomack.com/artist/song').source, 'audiomack');
+  assert.equal(detectSource('https://mixcloud.com/artist/mix').source, 'mixcloud');
+  assert.equal(detectSource('https://beatport.com/track/123').source, 'beatport');
+  assert.equal(detectSource('https://example.com/music').source, 'other_link');
+  
+  // SoundCloud secret link (private)
+  assert.equal(detectSource('https://soundcloud.com/band/track/s-AbC12').source, 'private');
+  assert.equal(detectSource('https://www.soundcloud.com/band/track/s-secret').source, 'private');
+  
+  // SoundCloud short link
+  assert.equal(detectSource('https://on.soundcloud.com/abc').source, 'soundcloud_short');
+  
+  // Private services
+  assert.equal(detectSource('https://drive.google.com/file/d/123').source, 'private');
+  assert.equal(detectSource('https://docs.google.com/document/d/123').source, 'private');
+  assert.equal(detectSource('https://dropbox.com/s/abc/file').source, 'private');
+  assert.equal(detectSource('https://wetransfer.com/downloads/123').source, 'private');
+  assert.equal(detectSource('https://we.tl/t-abc').source, 'private');
+  assert.equal(detectSource('https://masv.io/upload').source, 'private');
+  
+  // Unknown hosts fall through to other_link
+  assert.equal(detectSource('https://evil.example/bandcamp.com').source, 'other_link');
+  assert.equal(detectSource('https://bandcamp.com.evil.example/x').source, 'other_link');
+  
+  // Invalid URLs should throw
+  assert.throws(() => detectSource('not a url'));
+});
+
+test('Spotify detection', () => {
+  // URLs
+  assert.equal(isSpotify('https://open.spotify.com/track/123'), true);
+  assert.equal(isSpotify('https://www.open.spotify.com/track/123'), true);
+  assert.equal(isSpotify('https://play.spotify.com/track/123'), true);
+  assert.equal(isSpotify('https://spotify.link/abc'), true);
+  assert.equal(isSpotify('https://www.spotify.link/abc'), true);
+  assert.equal(isSpotify('https://spoti.fi/abc'), true);
+  
+  // URIs
+  assert.equal(isSpotify('spotify:track:123'), true);
+  assert.equal(isSpotify('spotify:album:456'), true);
+  
+  // Non-Spotify
+  assert.equal(isSpotify('https://bandcamp.com/track'), false);
+  assert.equal(isSpotify(''), false);
+  assert.equal(isSpotify(null), false);
+});
+
+test('source playability', () => {
+  assert.equal(isPlayable('bandcamp'), true);
+  assert.equal(isPlayable('youtube'), true);
+  assert.equal(isPlayable('soundcloud'), true);
+  assert.equal(isPlayable('apple_music'), false);
+  assert.equal(isPlayable('from_my_drive'), false);
+  assert.equal(isPlayable('unreleased'), false);
+});
+
+test('source URL requirement', () => {
+  assert.equal(requiresUrl('bandcamp'), true);
+  assert.equal(requiresUrl('youtube'), true);
+  assert.equal(requiresUrl('soundcloud'), true);
+  assert.equal(requiresUrl('apple_music'), true);
+  assert.equal(requiresUrl('from_my_drive'), false);
+  assert.equal(requiresUrl('unreleased'), false);
+  assert.equal(requiresUrl('physical'), false);
+});
+
+test('source labels', () => {
+  assert.equal(getSourceLabel('bandcamp'), 'Bandcamp');
+  assert.equal(getSourceLabel('soundcloud'), 'SoundCloud');
+  assert.equal(getSourceLabel('from_my_drive'), "From Brett's drive");
+  assert.equal(getSourceLabel('physical'), 'Vinyl / CD / cassette');
 });
 
 test('ISO durations', () => {

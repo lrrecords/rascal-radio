@@ -1,6 +1,7 @@
 // Public crate page: /s/:slug
 import { api, esc, fmtDur, fmtDate, collageHtml, ICONS, copyText, shuffled } from './common.js';
 import { QueuePlayer } from './player.js';
+import { trackSideHtml, trackNoteHtml } from './track-links.js';
 
 const slug = decodeURIComponent(location.pathname.split('/')[2] || '');
 const main = document.getElementById('crate');
@@ -44,12 +45,10 @@ main.innerHTML = `
           <div class="title">${esc(t.title)}</div>
           <div class="artist">${esc(t.artist || '')}</div>
           ${t.segment_note ? `<div class="note">${esc(t.segment_note)}</div>` : ''}
+          ${trackNoteHtml(t)}
         </div>
         <div class="side">
-          <span class="dur">${ICONS[t.source] || ''}<span class="d">${fmtDur(t.duration_s)}</span><span class="sr-only">${t.source === 'youtube' ? 'YouTube' : 'Bandcamp'}</span></span>
-          ${t.source === 'bandcamp'
-            ? `<a class="buy" href="${esc(t.play_url)}" target="_blank" rel="noopener">Buy on Bandcamp</a>`
-            : `<a class="buy" href="${esc(t.play_url)}" target="_blank" rel="noopener">Watch on YouTube</a>`}
+          ${trackSideHtml(t, fmtDur(t.duration_s))}
         </div>
       </li>`).join('')}
   </ol>`;

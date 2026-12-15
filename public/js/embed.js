@@ -1,6 +1,7 @@
 // /embed/:slug?size=compact|full
 import { api, esc, fmtDur, collageHtml, ICONS } from './common.js';
 import { QueuePlayer } from './player.js';
+import { trackSideCompactHtml } from './track-links.js';
 
 const slug = decodeURIComponent(location.pathname.split('/')[2] || '');
 const size = new URLSearchParams(location.search).get('size') === 'full' ? 'full' : 'compact';
@@ -38,7 +39,7 @@ if (size === 'compact') {
   player.el.title.textContent = first ? first.title : 'Empty show';
   player.el.artist.textContent = first ? `${first.artist || ''} · ${tracks.length} tracks` : '';
   player.setQueue(tracks); // the player's own ▶ starts the show from track 1
-  player.setStatus(`${tracks.length} tracks · Bandcamp &amp; YouTube`);
+  player.setStatus(`${tracks.length} tracks`);
 } else {
   root.innerHTML = `
     <div class="e-head">
@@ -59,8 +60,7 @@ if (size === 'compact') {
             <span class="pos">${t.position}</span>
             <button type="button" class="art-btn" data-play="${i}" aria-label="Play ${esc(t.title)}">${t.art_url ? `<img src="${esc(t.art_url)}" alt="" loading="lazy">` : ''}</button>
             <div class="info"><div class="title">${esc(t.title)}</div><div class="artist">${esc(t.artist || '')}</div></div>
-            <div class="side"><span class="dur">${ICONS[t.source] || ''}${fmtDur(t.duration_s)}</span>
-              ${t.source === 'bandcamp' ? `<a class="buy" href="${esc(t.play_url)}" target="_blank" rel="noopener">Buy</a>` : ''}</div>
+            <div class="side">${trackSideCompactHtml(t, fmtDur(t.duration_s))}</div>
           </li>`).join('')}
       </ol>
     </div>

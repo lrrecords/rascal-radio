@@ -5,10 +5,13 @@
 //   If Bandcamp won't give a link, that track falls back to the official
 //   Bandcamp embedded player and the Next button.
 // - YouTube tracks play in the YouTube IFrame player (min 200x200px).
+// - SoundCloud tracks play in SoundCloud's official widget.
+// - Other sources link out or display info.
 // One play/pause button drives whichever is current; both report when a track
-// ends, so the queue moves on by itself.
+// ends, so the queue moves on by itself. The queue skips non-playable tracks.
 
 import { esc, fmtDur, ICONS } from './common.js';
+import { findNextPlayable as findNextPlayableTrack, findPrevPlayable as findPrevPlayableTrack } from './queue.js';
 
 const PAUSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
 
@@ -25,6 +28,24 @@ function loadYouTubeApi() {
     document.head.append(s);
   });
   return ytPromise;
+}
+
+let scPromise = null;
+function loadSoundCloudApi() {
+  if (scPromise) return scPromise;
+  scPromise = new Promise((resolve, reject) => {
+    if (window.SC && window.SC.Widget) return resolve(window.SC);
+    const s = document.createElement('script');
+    s.src = 'https://w.soundcloud.com/player/api.js';
+    s.onload = () => {
+      // SoundCloud's script sets window.SC after loading
+      if (window.SC && window.SC.Widget) resolve(window.SC);
+      else reject(new Error('SoundCloud Widget not available'));
+    };
+    s.onerror = () => { scPromise = null; reject(new Error('SoundCloud player failed to load')); };
+    document.head.append(s);
+  });
+  return scPromise;
 }
 
 export function bandcampSrc(embedId) {
@@ -48,7 +69,9 @@ export class QueuePlayer {
     this.token = 0;
     this.yt = null;
     this.ytReady = false;
-    this.kind = null; // 'audio' | 'youtube' | 'embed' | 'link' for the current track
+    this.sc = null;
+    this.scReady = false;
+    this.kind = null; // 'audio' | 'youtube' | 'soundcloud' | 'embed' | 'link' for the current track
     this.render();
   }
 
@@ -76,6 +99,7 @@ export class QueuePlayer {
           <span class="rp-dur">0:00</span>
         </div>
         <div class="rp-bc" hidden></div>
+        <div class="rp-sc" hidden></div>
         <div class="rp-status" aria-live="polite"></div>
       </div>
       <div class="rp-yt" hidden><div class="rp-yt-host"></div></div>
@@ -92,6 +116,7 @@ export class QueuePlayer {
       seek: r.querySelector('.rp-seek'),
       dur: r.querySelector('.rp-dur'),
       bc: r.querySelector('.rp-bc'),
+      sc: r.querySelector('.rp-sc'),
       status: r.querySelector('.rp-status'),
       yt: r.querySelector('.rp-yt'),
       ytHost: r.querySelector('.rp-yt-host'),
@@ -185,19 +210,53 @@ export class QueuePlayer {
     else if (this.kind === 'youtube' && this.ytReady) this.yt.seekTo(s, true);
   }
 
-  /** Play/pause the current track; with nothing loaded, start the show. */
+  /** Check if a source can be played directly in the player. */
+  isPlayable(source) {
+    return findNextPlayableTrack([{ source }], 0) >= 0;
+  }
+
+  /** Find the next playable track starting from index i. Returns the index or -1 if none. */
+  findNextPlayable(i) {
+    return findNextPlayableTrack(this.queue, i);
+  }
+
+  /** Find the previous playable track starting from index i. Returns the index or -1 if none. */
+  findPrevPlayable(i) {
+    return findPrevPlayableTrack(this.queue, i);
+  }
+
+  /** Play/pause the current track; with nothing loaded, start the show at first playable track. */
   toggle(force) {
-    if (this.index < 0) { if (this.queue.length) this.playAt(0); return; }
+    if (this.index < 0) {
+      if (!this.queue.length) return;
+      const idx = this.findNextPlayable(0);
+      if (idx >= 0) this.playAt(idx);
+      return;
+    }
     const want = force ?? !this.playing;
     if (this.kind === 'audio') {
       if (want) this.el.audio.play().catch(() => this.setPlaying(false));
       else this.el.audio.pause();
     } else if (this.kind === 'youtube' && this.ytReady) {
       if (want) this.yt.playVideo(); else this.yt.pauseVideo();
+    } else if (this.kind === 'soundcloud' && this.scReady && this.sc) {
+      if (want) this.sc.play(); else this.sc.pause();
     }
   }
 
   playAt(i) {
+    // Skip to next playable track if current isn't playable
+    if (i >= 0 && i < this.queue.length && !this.isPlayable(this.queue[i].source)) {
+      const nextPlayable = this.findNextPlayable(i + 1);
+      if (nextPlayable >= 0) {
+        this.playAt(nextPlayable);
+      } else {
+        // No more playable tracks; stop and show message
+        this.end();
+      }
+      return;
+    }
+
     if (i < 0 || i >= this.queue.length) return;
     this.index = i;
     const t = this.current;
@@ -216,13 +275,21 @@ export class QueuePlayer {
       });
     }
     if (t.source === 'youtube') this.playYouTube(t, token);
+    else if (t.source === 'soundcloud') this.playSoundCloud(t, token);
     else this.playBandcamp(t);
     this.updateButtons();
     this.onChange(t, i);
   }
 
-  next() { if (this.index < this.queue.length - 1) this.playAt(this.index + 1); else this.end(); }
-  prev() { if (this.index > 0) this.playAt(this.index - 1); }
+  next() {
+    const nextPlayable = this.findNextPlayable(this.index + 1);
+    if (nextPlayable >= 0) this.playAt(nextPlayable); else this.end();
+  }
+
+  prev() {
+    const prevPlayable = this.findPrevPlayable(this.index - 1);
+    if (prevPlayable >= 0) this.playAt(prevPlayable);
+  }
 
   end() {
     this.stopAll();
@@ -245,9 +312,16 @@ export class QueuePlayer {
     if (this.ytReady) { try { this.yt.pauseVideo(); } catch { /* not ready */ } }
   }
 
+  stopSoundCloud() {
+    this.el.sc.innerHTML = '';
+    this.el.sc.hidden = true;
+    if (this.scReady && this.sc) { try { this.sc.pause(); } catch { /* not ready */ } }
+  }
+
   stopAll() {
     this.stopAudio();
     this.stopYouTube();
+    this.stopSoundCloud();
     this.el.bc.innerHTML = '';
     this.el.bc.hidden = true;
   }
@@ -263,6 +337,105 @@ export class QueuePlayer {
     if (state === 1) { this.setPlaying(true); this.setStatus(''); }
     if (state === 2) this.setPlaying(false);
     if (state === 0) this.next();
+  }
+
+  /** SoundCloud FINISH event handler. */
+  onSoundCloudFinish() {
+    const cur = this.current;
+    if (!cur || cur.source !== 'soundcloud' || this.kind !== 'soundcloud') return;
+    this.next();
+  }
+
+  /** SoundCloud ERROR event handler. */
+  onSoundCloudError() {
+    const cur = this.current;
+    if (!cur || cur.source !== 'soundcloud' || this.kind !== 'soundcloud') return;
+    this.setStatus(`Couldn't play — <a href="${esc(cur.play_url)}" target="_blank" rel="noopener">listen on SoundCloud ↗</a>`);
+    const myToken = this.token;
+    setTimeout(() => { if (myToken === this.token) this.next(); }, 2000);
+  }
+
+  /** SoundCloud READY event handler. */
+  onSoundCloudReady() {
+    const cur = this.current;
+    if (!cur || cur.source !== 'soundcloud' || this.kind !== 'soundcloud') return;
+    this.scReady = true;
+    if (this.playing) { try { this.sc.play(); } catch { /* not ready */ } }
+  }
+
+  /** SoundCloud PLAY event handler. */
+  onSoundCloudPlay() {
+    const cur = this.current;
+    if (!cur || cur.source !== 'soundcloud' || this.kind !== 'soundcloud') return;
+    this.setPlaying(true);
+  }
+
+  /** SoundCloud PAUSE event handler. */
+  onSoundCloudPause() {
+    const cur = this.current;
+    if (!cur || cur.source !== 'soundcloud' || this.kind !== 'soundcloud') return;
+    this.setPlaying(false);
+  }
+
+  /** SoundCloud widget event handler. */
+  onSoundCloudEvent(SC_Widget) {
+    return (event) => {
+      const cur = this.current;
+      if (!cur || cur.source !== 'soundcloud' || this.kind !== 'soundcloud') return;
+      
+      if (event.type === SC_Widget.Events.FINISH) {
+        this.next();
+      } else if (event.type === SC_Widget.Events.ERROR) {
+        this.setStatus(`Couldn't play — <a href="${esc(cur.play_url)}" target="_blank" rel="noopener">listen on SoundCloud ↗</a>`);
+        const myToken = this.token;
+        setTimeout(() => { if (myToken === this.token) this.next(); }, 2000);
+      } else if (event.type === SC_Widget.Events.READY) {
+        this.scReady = true;
+        if (this.playing) { try { this.sc.play(); } catch { /* not ready */ } }
+      }
+    };
+  }
+
+  async playSoundCloud(t, token) {
+    this.stopAll();
+    this.el.sc.hidden = false;
+    this.kind = 'soundcloud';
+    this.setStatus('Loading SoundCloud track...');
+    
+    try {
+      const SC = await loadSoundCloudApi();
+      if (token !== this.token) return; // user moved on while API loaded
+      
+      const iframeId = `sc-${this.index}-${token}`;
+      this.el.sc.innerHTML = `<iframe id="${iframeId}" width="100%" height="166" scrolling="no" frameborder="no" src="https://w.soundcloud.com/player/?url=${encodeURIComponent(t.play_url)}&auto_play=false&visual=false" title="SoundCloud player for ${esc(t.title)}"></iframe>`;
+      
+      const iframe = document.getElementById(iframeId);
+      if (!iframe) return;
+      
+      this.sc = SC.Widget(iframe);
+      this.scReady = false;
+      
+      // Bind each event to its own handler (SC callbacks have no event.type)
+      this.sc.bind(SC.Widget.Events.FINISH, () => this.onSoundCloudFinish());
+      this.sc.bind(SC.Widget.Events.ERROR, () => this.onSoundCloudError());
+      this.sc.bind(SC.Widget.Events.READY, () => this.onSoundCloudReady());
+      this.sc.bind(SC.Widget.Events.PLAY, () => this.onSoundCloudPlay());
+      this.sc.bind(SC.Widget.Events.PAUSE, () => this.onSoundCloudPause());
+      
+      // Try to play if already playing
+      if (this.playing) {
+        setTimeout(() => {
+          if (token === this.token && this.kind === 'soundcloud' && this.sc) {
+            try { this.sc.play(); } catch { this.setStatus('Press ▶ to keep listening.'); }
+          }
+        }, 500);
+      }
+      this.setStatus('');
+    } catch (e) {
+      if (token !== this.token) return;
+      this.setStatus(`Couldn't load SoundCloud. <a href="${esc(t.play_url)}" target="_blank" rel="noopener">Listen on SoundCloud ↗</a> — skipping…`);
+      setTimeout(() => { if (token === this.token) this.next(); }, 2000);
+    }
   }
 
   playBandcamp(t) {
