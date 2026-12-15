@@ -35,9 +35,83 @@ test/              offline parser tests + embed-test.html
 - Press play on any track (or Play / Shuffle) and the show plays straight through until the listener pauses. One play/pause button, a progress bar, and Next/Previous control every track; phones also get lock-screen controls.
 - **Bandcamp tracks** play in the page's own audio player from Bandcamp's streaming link (the same link Bandcamp's own pages use, as Indiecrates does). `GET /api/stream/:trackId` looks the link up on the track's Bandcamp page and **redirects** the browser to it; the audio never passes through this app. Links expire, so they're cached at the edge for an hour, not stored. This isn't an official Bandcamp feature: if Bandcamp refuses, that track falls back to the official Bandcamp embedded player (press play in it, then Next).
 - **YouTube tracks** play in the YouTube IFrame player, which reports when a video ends. YouTube requires the player to be at least 200x200px, so it shows as a small floating video above the bar. The **compact** embed (152px tall) is too small for that, so YouTube tracks there show a "watch on YouTube" link.
+- **SoundCloud tracks** play in SoundCloud's official widget iframe. The widget is loaded on-demand only when a show has SoundCloud tracks. Like Bandcamp, the continuous player controls play/pause/next through the widget's own API, and skips to the next playable track if one can't be loaded.
 - If the browser blocks a track from starting by itself (some phones after a long pause), the player says "Press play to keep listening".
 - Album links resolve to **one track** of the album (track 1, or the track whose title matches a hint; the import sends the Indiecrates row title as that hint).
 - Track lengths: Bandcamp gives them; YouTube lengths come from YouTube's player data, and `/admin` fills any still missing in the browser.
+- **Non-playable tracks** (Apple Music, Deezer, unreleased, etc.) show in the running order but are skipped during continuous play — the player goes straight from the previous playable track to the next.
+
+## Track sources
+
+Every track has a **source** (the platform it's on). Some sources play in the continuous player; others are reference links or metadata.
+
+### Playable in the continuous player
+
+| Source | Icon | Behavior |
+|--------|------|----------|
+| **Bandcamp** | 🎼 | Stream from Bandcamp's URL; fall back to embedded player if stream isn't available |
+| **YouTube** | ▶ | Play in YouTube IFrame player; link on small embeds (player needs ≥200x200px) |
+| **SoundCloud** | ☁ | Play in SoundCloud's widget iframe; skip if track is removed or region-blocked |
+
+### Link sources (reference links, skip during play)
+
+| Source | Icon | Behavior |
+|--------|------|----------|
+| **Apple Music** | 🍎 | Shows a "Listen on Apple Music ↗" link |
+| **Deezer** | ◉ | Shows a "Listen on Deezer ↗" link |
+| **Tidal** | ▲ | Shows a "Listen on Tidal ↗" link |
+| **Qobuz** | ◆ | Shows a "Listen on Qobuz ↗" link |
+| **Audiomack** | 🎵 | Shows a "Listen on Audiomack ↗" link |
+| **Mixcloud** | 🎙 | Shows a "Listen on Mixcloud ↗" link |
+| **Beatport** | 🎛 | Shows a "Listen on Beatport ↗" link |
+| **Other link** | 🔗 | Generic link (e.g., artist's website); shows as "Other link ↗" |
+
+### No-link sources (metadata only, skip during play)
+
+| Source | Behavior |
+|--------|----------|
+| **From Brett's drive** | Label shown; optional private link (Google Drive, Dropbox, etc.) visible only in admin, never on public pages |
+| **Unreleased** | Label shown; optional note (e.g. "Coming March 15") visible on public pages |
+| **Vinyl / CD / cassette** | Label shown; optional note (e.g. "Test press", "Side B") visible on public pages |
+
+### Admin form
+
+- **URL field**: Paste any supported link. The admin form auto-detects the source by hostname.
+- **Source dropdown**: Change the auto-detected source, or manually set a no-link source.
+- **Private link field**: For Google Drive, Dropbox, WeTransfer links, or SoundCloud secret links — only you see these on `/admin`, never on public pages.
+- **Support link** (optional): A "Support the artist ↗" link that appears on public pages (also auto-rejects Spotify).
+- **Note** (optional): For no-link sources, a public note like "Test press" or "Shared by the band, out March 15".
+
+**Spotify is never accepted** — in the URL field, private field, or support link. The error message directs users to the artist's Bandcamp, YouTube, SoundCloud or another service.
+
+### How to verify
+
+**Local development:**
+
+```bash
+npm run dev
+```
+
+```bash
+npm run seed:test
+```
+
+Then in `/admin?show=1`, **Edit track 1** and try:
+1. **URL auto-detection**: Paste `https://soundcloud.com/artist/track` → source changes to SoundCloud
+2. **Spotify rejection**: Paste `https://open.spotify.com/track/123` → error message
+3. **Private link**: Paste `https://drive.google.com/file/d/abc/view` → moved to Private link field, source set to "Unreleased"
+4. **SoundCloud secret link**: Paste `https://soundcloud.com/artist/track/s-XyZ123abc` (a path with `s-` prefix) → error suggesting full URL
+5. **No-link source**: Change source to "From Brett's drive" → URL field hidden, Private link field shown
+6. **Player skip logic**: Create a show: Bandcamp → SoundCloud → Unreleased → YouTube. Play from track 3 (Unreleased) → jumps to YouTube. Track 3 appears in the list but not in the player.
+
+**Published show (browser):**
+
+After publishing a multi-source show:
+1. Open `/s/show-slug` and scroll the tracklist — sources show as small source badges (🎼, ☁, etc.). Skipped tracks show their label (e.g., "Unreleased"). Links show as "Listen on X ↗".
+2. Press Play on a playable track → plays. Next button skips non-playable tracks automatically.
+3. Press Play on a non-playable track (e.g., "Unreleased") → jumps to the next playable track (e.g., YouTube).
+4. Open page source (Ctrl+U) and search for `private_url` → finds nothing (private links never appear publicly).
+
 
 ## Local development
 
