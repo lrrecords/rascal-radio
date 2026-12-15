@@ -22,10 +22,18 @@ export async function onRequestPut({ request, env, params }) {
     return error('Spotify links aren\'t used on Rascal Radio — try the artist\'s Bandcamp, YouTube, SoundCloud or another service.', 422);
   }
   
+  // Validate source if provided
+  if ('source' in body) {
+    const VALID_SOURCES = ['bandcamp', 'youtube', 'soundcloud', 'apple_music', 'deezer', 'tidal', 'qobuz', 'audiomack', 'mixcloud', 'beatport', 'other_link', 'from_my_drive', 'unreleased', 'physical'];
+    if (!VALID_SOURCES.includes(body.source)) {
+      return error('Unknown source', 400);
+    }
+  }
+  
   const t = trackInput(body, { partial: true });
   
   // Don't allow nulling out required fields
-  for (const k of ['title', 'embed_id']) if (k in t && !t[k]) return error(`${k} cannot be empty`);
+  for (const k of ['title']) if (k in t && !t[k]) return error(`${k} cannot be empty`);
   
   // Validate source-specific URL requirements
   if ('source' in t || 'play_url' in t) {
