@@ -1,3 +1,4 @@
+html { scroll-padding-bottom: 96px; }
 .admin { display: grid; gap: 20px; padding-top: 20px; padding-bottom: 96px; }
 @media (min-width: 900px) { .admin { grid-template-columns: 240px 1fr; max-width: 1200px; } }
 .show-list ul { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 4px; }
