@@ -33,7 +33,7 @@ export function trackLinks(t) {
   let primary = null;
   if (!plain) {
     const href = safeUrl(t.play_url);
-    const text = BUTTONS[source] || (LINK_OUT.includes(source) ? `Listen on ${SOURCE_LABELS[source]} ↗` : null);
+    const text = BUTTONS[source] || (LINK_OUT.includes(source) ? (source === 'other_link' ? 'Listen ↗' : `Listen on ${SOURCE_LABELS[source]} ↗`) : null);
     if (href && text) primary = { href, text };
   }
   const supportHref = safeUrl(t.support_url);

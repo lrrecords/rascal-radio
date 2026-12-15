@@ -26,7 +26,7 @@ const BUTTON_TEXT = {
   audiomack: 'Listen on Audiomack ↗',
   mixcloud: 'Listen on Mixcloud ↗',
   beatport: 'Listen on Beatport ↗',
-  other_link: 'Listen on Other link ↗',
+  other_link: 'Listen ↗',
 };
 
 test('link sources get the right button text and no other source says "Watch on YouTube"', () => {

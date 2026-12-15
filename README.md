@@ -64,7 +64,7 @@ Every track has a **source** (the platform it's on). Some sources play in the co
 | **Audiomack** | 🎵 | Shows a "Listen on Audiomack ↗" link |
 | **Mixcloud** | 🎙 | Shows a "Listen on Mixcloud ↗" link |
 | **Beatport** | 🎛 | Shows a "Listen on Beatport ↗" link |
-| **Other link** | 🔗 | Generic link (e.g., artist's website); shows as "Other link ↗" |
+| **Other link** | 🔗 | Generic link (e.g., artist's website); shows as "Listen ↗" |
 
 ### No-link sources (metadata only, skip during play)
 
