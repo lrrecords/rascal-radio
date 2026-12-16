@@ -7,7 +7,7 @@ const BUTTONS = {
   youtube: 'Watch on YouTube',
   soundcloud: 'Listen on SoundCloud',
 };
-const LINK_OUT = ['apple_music', 'deezer', 'tidal', 'qobuz', 'audiomack', 'mixcloud', 'beatport', 'other_link'];
+const LINK_OUT = ['audiomack', 'mixcloud', 'other_link'];
 const PLAIN_LABELS = {
   from_my_drive: 'From Brett\'s drive',
   unreleased: 'Unreleased',
