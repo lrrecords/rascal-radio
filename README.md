@@ -39,11 +39,11 @@ test/              offline parser tests + embed-test.html
 - If the browser blocks a track from starting by itself (some phones after a long pause), the player says "Press play to keep listening".
 - Album links resolve to **one track** of the album (track 1, or the track whose title matches a hint; the import sends the Indiecrates row title as that hint).
 - Track lengths: Bandcamp gives them; YouTube lengths come from YouTube's player data, and `/admin` fills any still missing in the browser.
-- **Non-playable tracks** (Apple Music, Deezer, unreleased, etc.) show in the running order but are skipped during continuous play — the player goes straight from the previous playable track to the next.
+- **Non-playable tracks** (Audiomack, Mixcloud, unreleased, etc.) show in the running order but are skipped during continuous play — the player goes straight from the previous playable track to the next.
 
 ## Track sources
 
-Every track has a **source** (the platform it's on). Some sources play in the continuous player; others are reference links or metadata.
+Every track has a **source** (the platform it's on). Rascal Radio only lists tracks people can hear in full. Some sources play in the continuous player; others are reference links or metadata.
 
 ### Playable in the continuous player
 
@@ -57,13 +57,8 @@ Every track has a **source** (the platform it's on). Some sources play in the co
 
 | Source | Icon | Behavior |
 |--------|------|----------|
-| **Apple Music** | 🍎 | Shows a "Listen on Apple Music ↗" link |
-| **Deezer** | ◉ | Shows a "Listen on Deezer ↗" link |
-| **Tidal** | ▲ | Shows a "Listen on Tidal ↗" link |
-| **Qobuz** | ◆ | Shows a "Listen on Qobuz ↗" link |
 | **Audiomack** | 🎵 | Shows a "Listen on Audiomack ↗" link |
 | **Mixcloud** | 🎙 | Shows a "Listen on Mixcloud ↗" link |
-| **Beatport** | 🎛 | Shows a "Listen on Beatport ↗" link |
 | **Other link** | 🔗 | Generic link (e.g., artist's website); shows as "Listen ↗" |
 
 ### No-link sources (metadata only, skip during play)
@@ -74,15 +69,23 @@ Every track has a **source** (the platform it's on). Some sources play in the co
 | **Unreleased** | Label shown; optional note (e.g. "Coming March 15") visible on public pages |
 | **Vinyl / CD / cassette** | Label shown; optional note (e.g. "Test press", "Side B") visible on public pages |
 
+### Refused: previews only
+
+Apple Music, Tidal, Deezer, Qobuz and Beatport only play previews to people without a subscription, so Rascal Radio doesn't accept them. Their links are still recognised, then refused (like Spotify) in the URL field, private link, support link and the source dropdown, both in the admin form and by the server API:
+
+> Rascal Radio needs the full song. This service only plays previews, so please use Bandcamp, YouTube, SoundCloud, or send the file.
+
+Use the artist's Bandcamp, YouTube or SoundCloud link instead, or add the track as **From Brett's drive** / **Unreleased** / **Vinyl / CD / cassette**. The refusal list lives in `lib/sources.js` (`PREVIEW_ONLY_SOURCES`).
+
 ### Admin form
 
 - **URL field**: Paste any supported link. The admin form auto-detects the source by hostname.
 - **Source dropdown**: Change the auto-detected source, or manually set a no-link source.
 - **Private link field**: For Google Drive, Dropbox, WeTransfer links, or SoundCloud secret links — only you see these on `/admin`, never on public pages.
-- **Support link** (optional): A "Support the artist ↗" link that appears on public pages (also auto-rejects Spotify).
+- **Support link** (optional): A "Support the artist ↗" link that appears on public pages (also auto-rejects Spotify and the preview-only services above).
 - **Note** (optional): For no-link sources, a public note like "Test press" or "Shared by the band, out March 15".
 
-**Spotify is never accepted** — in the URL field, private field, or support link. The error message directs users to the artist's Bandcamp, YouTube, SoundCloud or another service.
+**Spotify and the preview-only services are never accepted** — in the URL field, private field, or support link. The error message directs users to the artist's Bandcamp, YouTube, SoundCloud or another service.
 
 ### How to verify
 
@@ -98,7 +101,7 @@ npm run seed:test
 
 Then in `/admin?show=1`, **Edit track 1** and try:
 1. **URL auto-detection**: Paste `https://soundcloud.com/artist/track` → source changes to SoundCloud
-2. **Spotify rejection**: Paste `https://open.spotify.com/track/123` → error message
+2. **Spotify rejection**: Paste `https://open.spotify.com/track/123` → error message (a link from Apple Music, Tidal, Deezer, Qobuz or Beatport gives the "Rascal Radio needs the full song…" error)
 3. **Private link**: Paste `https://drive.google.com/file/d/abc/view` → moved to Private link field, source set to "Unreleased"
 4. **SoundCloud secret link**: Paste `https://soundcloud.com/artist/track/s-XyZ123abc` (a path with `s-` prefix) → error suggesting full URL
 5. **No-link source**: Change source to "From Brett's drive" → URL field hidden, Private link field shown

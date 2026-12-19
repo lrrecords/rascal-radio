@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Create multi-source test show with Bandcamp -> SoundCloud -> Apple Music -> YouTube -> from_my_drive -> SoundCloud -> unreleased
+// Create multi-source test show with Bandcamp -> SoundCloud -> Audiomack -> YouTube -> from_my_drive -> SoundCloud -> unreleased
 const BASE = process.env.BASE || 'http://127.0.0.1:8788';
 
 async function call(path, method = 'GET', body) {
@@ -29,17 +29,17 @@ const sc1 = (await call('/api/admin/tracks', 'POST', {
 items.push({ track_id: sc1.id, segment_note: 'First SoundCloud track' });
 console.log(`✓ ${sc1.title} — ${sc1.artist} (${sc1.source})`);
 
-// 3. Apple Music (not playable - should skip)
-console.log('Creating Apple Music track...');
-const apple = (await call('/api/admin/tracks', 'POST', {
-  title: 'Apple Music Track',
+// 3. Audiomack (not playable - should skip)
+console.log('Creating Audiomack track...');
+const audiomack = (await call('/api/admin/tracks', 'POST', {
+  title: 'Audiomack Track',
   artist: 'Some Artist',
-  source: 'apple_music',
-  play_url: 'https://music.apple.com/us/album/123/456',
+  source: 'audiomack',
+  play_url: 'https://audiomack.com/some-artist/song/test-track',
   support_url: 'https://www.artist.com/support',
 })).track;
-items.push({ track_id: apple.id, segment_note: 'Should skip during play' });
-console.log(`✓ ${apple.title} — ${apple.artist} (${apple.source})`);
+items.push({ track_id: audiomack.id, segment_note: 'Should skip during play' });
+console.log(`✓ ${audiomack.title} — ${audiomack.artist} (${audiomack.source})`);
 
 // 4. YouTube (playable)
 console.log('Creating YouTube track...');
@@ -88,9 +88,9 @@ let show = shows.find((s) => s.slug === 'multi-source-test');
 const fields = {
   title: 'Multi-Source Test Show', slug: 'multi-source-test', episode_no: 999, air_date: '2026-12-15', status: 'published',
   blast_url: 'https://blast.radio', podcast_url: 'https://lrrecords.com.au/rascal-radio',
-  notes: 'Test show for multi-source playback: Bandcamp → SoundCloud → Apple Music (skip) → YouTube → Drive (skip) → SoundCloud → Unreleased (skip).',
+  notes: 'Test show for multi-source playback: Bandcamp → SoundCloud → Audiomack (skip) → YouTube → Drive (skip) → SoundCloud → Unreleased (skip).',
 };
 show = show ? (await call(`/api/admin/shows/${show.id}`, 'PUT', fields)).show : (await call('/api/admin/shows', 'POST', fields)).show;
 await call(`/api/admin/shows/${show.id}/tracks`, 'PUT', { items });
 console.log(`\n✅ Published multi-source test show at ${BASE}/s/${show.slug}`);
-console.log('Expected playback: Bandcamp → SoundCloud → YouTube → SoundCloud (skips Apple Music, Drive link, Unreleased)');
+console.log('Expected playback: Bandcamp → SoundCloud → YouTube → SoundCloud (skips Audiomack, Drive link, Unreleased)');

@@ -126,7 +126,7 @@ test('source URL requirement', () => {
   assert.equal(requiresUrl('bandcamp'), true);
   assert.equal(requiresUrl('youtube'), true);
   assert.equal(requiresUrl('soundcloud'), true);
-  assert.equal(requiresUrl('apple_music'), true);
+  assert.equal(requiresUrl('audiomack'), true);
   assert.equal(requiresUrl('from_my_drive'), false);
   assert.equal(requiresUrl('unreleased'), false);
   assert.equal(requiresUrl('physical'), false);

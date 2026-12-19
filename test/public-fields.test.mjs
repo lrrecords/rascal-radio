@@ -19,13 +19,8 @@ const BUTTON_TEXT = {
   bandcamp: 'Buy on Bandcamp',
   youtube: 'Watch on YouTube',
   soundcloud: 'Listen on SoundCloud',
-  apple_music: 'Listen on Apple Music ↗',
-  deezer: 'Listen on Deezer ↗',
-  tidal: 'Listen on Tidal ↗',
-  qobuz: 'Listen on Qobuz ↗',
   audiomack: 'Listen on Audiomack ↗',
   mixcloud: 'Listen on Mixcloud ↗',
-  beatport: 'Listen on Beatport ↗',
   other_link: 'Listen ↗',
 };
 
@@ -69,10 +64,10 @@ test('support link and source note', () => {
 });
 
 test('embed row: at most one link — buy/listen wins, else support_url; never the note', () => {
-  const t = { ...base, source: 'apple_music', support_url: 'https://artist.example/tip', source_note: 'secret note' };
+  const t = { ...base, source: 'audiomack', support_url: 'https://artist.example/tip', source_note: 'secret note' };
   const withBoth = trackSideCompactHtml(t, '3:00');
   assert.strictEqual((withBoth.match(/<a /g) || []).length, 1);
-  assert.ok(withBoth.includes('Listen on Apple Music ↗'));
+  assert.ok(withBoth.includes('Listen on Audiomack ↗'));
   assert.ok(!withBoth.includes('secret note'));
 
   const supportOnly = trackSideCompactHtml({ ...t, source: 'unreleased', play_url: null }, '3:00');
@@ -81,7 +76,7 @@ test('embed row: at most one link — buy/listen wins, else support_url; never t
 });
 
 test('trackLinks falls back to no icon for sources without one', () => {
-  assert.strictEqual(trackLinks({ source: 'tidal', play_url: 'https://tidal.com/x' }).icon, '');
+  assert.strictEqual(trackLinks({ source: 'audiomack', play_url: 'https://audiomack.com/x' }).icon, '');
   assert.ok(trackLinks({ source: 'soundcloud' }).icon.includes('<svg'));
 });
 

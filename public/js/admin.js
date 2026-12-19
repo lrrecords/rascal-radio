@@ -9,7 +9,7 @@ const state = { show: null, order: [], dirty: false };
 
 const SOURCE_ICONS = { bandcamp: ICONS.bandcamp, youtube: ICONS.youtube, soundcloud: ICONS.soundcloud };
 const PLAYABLE_SOURCES = ['bandcamp', 'youtube', 'soundcloud'];
-const LINK_SOURCES = ['bandcamp', 'youtube', 'soundcloud', 'apple_music', 'deezer', 'tidal', 'qobuz', 'audiomack', 'mixcloud', 'beatport', 'other_link'];
+const LINK_SOURCES = ['bandcamp', 'youtube', 'soundcloud', 'audiomack', 'mixcloud', 'other_link'];
 const NO_LINK_SOURCES = ['from_my_drive', 'unreleased', 'physical'];
 const ALL_SOURCES = [...LINK_SOURCES, ...NO_LINK_SOURCES];
 

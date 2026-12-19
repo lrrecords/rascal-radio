@@ -1,7 +1,8 @@
 // GET/PUT/DELETE /api/admin/tracks/:id
 import { json, error, readJson, intOrNull } from '../../../../lib/http.js';
 import { trackInput } from '../../../../lib/db.js';
-import { isSpotify } from '../../../../lib/resolve.js';
+import { VALID_SOURCES, isLinkSource } from '../../../../lib/sources.js';
+import { refusalMessage } from '../../../../lib/resolve.js';
 
 const FIELDS = 'id, title, artist, album, duration_s, art_url, source, play_url, embed_id, private_url, support_url, source_note, created_at';
 const get = (env, id) => env.DB.prepare(`SELECT ${FIELDS} FROM tracks WHERE id = ?1`).bind(id).first();
@@ -17,14 +18,12 @@ export async function onRequestPut({ request, env, params }) {
   const body = await readJson(request);
   if (!body) return error('Invalid JSON');
   
-  // Reject Spotify links
-  if (isSpotify(body.play_url) || isSpotify(body.private_url) || isSpotify(body.support_url)) {
-    return error('Spotify links aren\'t used on Rascal Radio — try the artist\'s Bandcamp, YouTube, SoundCloud or another service.', 422);
-  }
+  // Reject Spotify and preview-only services
+  const refused = refusalMessage(body);
+  if (refused) return error(refused, 422);
   
   // Validate source if provided
   if ('source' in body) {
-    const VALID_SOURCES = ['bandcamp', 'youtube', 'soundcloud', 'apple_music', 'deezer', 'tidal', 'qobuz', 'audiomack', 'mixcloud', 'beatport', 'other_link', 'from_my_drive', 'unreleased', 'physical'];
     if (!VALID_SOURCES.includes(body.source)) {
       return error('Unknown source', 400);
     }
@@ -40,7 +39,7 @@ export async function onRequestPut({ request, env, params }) {
     const existing = await get(env, id);
     const source = t.source || existing.source;
     const play_url = 'play_url' in t ? t.play_url : existing.play_url;
-    const requiresUrl = ['bandcamp', 'youtube', 'soundcloud', 'apple_music', 'deezer', 'tidal', 'qobuz', 'audiomack', 'mixcloud', 'beatport', 'other_link'].includes(source);
+    const requiresUrl = isLinkSource(source);
     if (requiresUrl && !play_url) return error('URL is required for this source type');
     if (!requiresUrl && play_url) return error('URL should be empty for this source type; use "Private link" if needed');
   }
